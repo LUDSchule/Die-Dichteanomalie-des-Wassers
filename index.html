@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Dichteanomalie des Wassers</title>
+    <style>
+        :root {
+            --primary-color: #0ea5e9;
+            --text-main: #334155;
+            --text-light: #64748b;
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --border-color: #e2e8f0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            color: var(--text-main);
+            overscroll-behavior-y: none; 
+        }
+
+        #applet-container {
+            background-color: var(--card-bg);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+            width: 100%;
+            max-width: 650px;
+            box-sizing: border-box;
+        }
+
+        .applet-title {
+            text-align: center;
+            margin-top: 0;
+            margin-bottom: 20px;
+            font-size: 1.5em;
+        }
+
+        canvas {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 16 / 10;
+            background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%);
+            border: 1px solid var(--border-color);
+            border-bottom: 6px solid #94a3b8;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            display: block;
+            touch-action: none;
+        }
+
+        .controls {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 15px;
+            margin-bottom: 24px;
+            background: var(--bg-color);
+            padding: 15px 20px;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+        }
+
+        button {
+            background-color: #ffffff;
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            font-size: 1.4em;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+            flex-shrink: 0;
+        }
+
+        button:active { transform: scale(0.92); }
+
+        .temp-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex-grow: 1;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        #temp-display {
+            font-size: 1.6em;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            color: var(--primary-color);
+        }
+
+        input[type=range] {
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #e2e8f0;
+            outline: none;
+            accent-color: var(--primary-color);
+            cursor: pointer;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--primary-color);
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(14, 165, 233, 0.4);
+        }
+
+        .info-panel {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .info-box {
+            background-color: var(--bg-color);
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            align-items: center;
+            text-align: center;
+        }
+
+        .label {
+            font-size: 0.8em;
+            font-weight: 600;
+            color: var(--text-light);
+            text-transform: uppercase;
+        }
+
+        .value {
+            font-size: 1.15em;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="applet-container">
+        <h2 class="applet-title">Die Dichteanomalie des Wassers</h2>
+
+        <canvas id="simulationCanvas" width="800" height="500"></canvas>
+        
+        <div class="controls">
+            <button id="btn-down">◀</button>
+            <div class="temp-wrapper">
+                <div id="temp-display">0 °C</div>
+                <input type="range" id="temp-slider" min="-20" max="120" value="0" step="1">
+            </div>
+            <button id="btn-up">▶</button>
+        </div>
+        
+        <div class="info-panel">
+            <div class="info-box">
+                <span class="label">Aggregatzustand</span>
+                <span class="value" id="state-display">Fest ⇌ Flüssig</span>
+            </div>
+            <div class="info-box">
+                <span class="label">Dichte (ρ)</span>
+                <span class="value" id="density-display">0,99984 g/cm³</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- UI LOGIK ---
+        const tempDisplay = document.getElementById('temp-display');
+        const stateDisplay = document.getElementById('state-display');
+        const densityDisplay = document.getElementById('density-display');
+        const btnUp = document.getElementById('btn-up');
+        const btnDown = document.getElementById('btn-down');
+        const tempSlider = document.getElementById('temp-slider');
+
+        // STARTWERT AUF 0 GEÄNDERT
+        let currentTemp = 0;
+
+        function setTemperature(newTemp) {
+            if (newTemp > 120) newTemp = 120;
+            if (newTemp < -20) newTemp = -20;
+            currentTemp = newTemp;
+            tempSlider.value = currentTemp;
+            tempDisplay.innerText = `${currentTemp} °C`;
+            
+            if (currentTemp < 0) stateDisplay.innerText = "Fest (Eis)";
+            else if (currentTemp === 0) stateDisplay.innerText = "Fest ⇌ Flüssig";
+            else if (currentTemp > 0 && currentTemp < 100) stateDisplay.innerText = "Flüssig (Wasser)";
+            else if (currentTemp === 100) stateDisplay.innerText = "Flüssig ⇌ Gasförmig";
+            else stateDisplay.innerText = "Gasförmig (Dampf)";
+            
+            let density;
+            if (currentTemp < 0) density = (0.9167 - (0.00015 * currentTemp)).toFixed(5);
+            else if (currentTemp >= 0 && currentTemp < 100) {
+                if(currentTemp === 4) density = "0,99997";
+                else {
+                    let diff = Math.abs(currentTemp - 4);
+                    density = (0.99997 - (diff * diff * 0.000005)).toFixed(5);
+                }
+            } else density = (0.2195 / (currentTemp + 273.15)).toFixed(5);
+            
+            densityDisplay.innerText = `${density.toString().replace('.', ',')} g/cm³`;
+        }
+
+        tempSlider.addEventListener('input', (e) => setTemperature(parseInt(e.target.value)));
+        btnUp.addEventListener('click', () => setTemperature(currentTemp + 1));
+        btnDown.addEventListener('click', () => setTemperature(currentTemp - 1));
+        setTemperature(currentTemp);
+
+        // --- PHYSIK ENGINE ---
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        let frameCount = 0;
+
+        class Molecule {
+            constructor(x, y) {
+                this.radius = 16;
+                this.x = x;
+                this.y = y;
+                this.vx = 0; // Ruhiger Start
+                this.vy = 0;
+                this.angle = Math.random() * Math.PI * 2;
+                this.targetX = x;
+                this.targetY = y;
+            }
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                const hRadius = this.radius * 0.65; 
+                const bondLength = this.radius * 1.05; 
+                const angleH = (104.5 / 2) * (Math.PI / 180); 
+
+                const drawH = (hx, hy) => {
+                    ctx.beginPath();
+                    ctx.arc(hx, hy, hRadius, 0, Math.PI * 2);
+                    let hGrd = ctx.createRadialGradient(hx - hRadius*0.3, hy - hRadius*0.3, hRadius*0.1, hx, hy, hRadius);
+                    hGrd.addColorStop(0, '#ffffff');
+                    hGrd.addColorStop(1, '#cbd5e1');
+                    ctx.fillStyle = hGrd;
+                    ctx.fill();
+                };
+                drawH(Math.sin(angleH) * bondLength, -Math.cos(angleH) * bondLength);
+                drawH(-Math.sin(angleH) * bondLength, -Math.cos(angleH) * bondLength);
+
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+                let oGrd = ctx.createRadialGradient(-this.radius*0.3, -this.radius*0.3, this.radius*0.1, 0, 0, this.radius);
+                oGrd.addColorStop(0, '#fb7185'); 
+                oGrd.addColorStop(0.5, '#e11d48'); 
+                oGrd.addColorStop(1, '#9f1239'); 
+                ctx.fillStyle = oGrd;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        const gridPoints = [];
+        const cx = width / 2;
+        const cy = height / 2;
+        const hexSpacing = 68; 
+        const rowH = hexSpacing * 0.866;
+
+        let tempPts = [];
+        for (let r = -5; r <= 5; r++) {
+            for (let c = -5; c <= 5; c++) {
+                let x = cx + c * hexSpacing + (Math.abs(r) % 2 === 1 ? hexSpacing / 2 : 0);
+                let y = cy + r * rowH;
+                tempPts.push({x, y});
+            }
+        }
+        tempPts.sort((a, b) => ((a.x - cx)**2 + (a.y - cy)**2) - ((b.x - cx)**2 + (b.y - cy)**2));
+        
+        for(let i=0; i<37; i++) {
+            gridPoints.push(tempPts[i]);
+        }
+
+        // Moleküle spawnen direkt auf den Eis-Positionen
+        const molecules = [];
+        for (let i = 0; i < 37; i++) {
+            molecules.push(new Molecule(gridPoints[i].x, gridPoints[i].y));
+        }
+
+        function assignGrid() {
+            let unassignedMols = [...molecules];
+            gridPoints.forEach(pt => {
+                let bestIdx = -1;
+                let bestDist = Infinity;
+                for (let i = 0; i < unassignedMols.length; i++) {
+                    let d = (unassignedMols[i].x - pt.x)**2 + (unassignedMols[i].y - pt.y)**2;
+                    if (d < bestDist) { bestDist = d; bestIdx = i; }
+                }
+                if (bestIdx !== -1) {
+                    unassignedMols[bestIdx].targetX = pt.x;
+                    unassignedMols[bestIdx].targetY = pt.y;
+                    unassignedMols.splice(bestIdx, 1);
+                }
+            });
+        }
+
+        function updatePhysics(temp) {
+            frameCount++;
+            const isGas = temp >= 100;
+
+            let iceAffinity = 0;
+            if (temp <= 4 && temp >= 0) iceAffinity = (4 - temp) / 4;
+            else if (temp < 0) iceAffinity = 1;
+
+            if (iceAffinity > 0 && frameCount % 15 === 0) {
+                assignGrid();
+            }
+
+            let maxRadius = 190; 
+            if (temp > 4 && temp < 100) maxRadius = 190 + (temp - 4) * 0.5;
+
+            let damping = 0.92;
+            if (iceAffinity > 0) damping = 0.92 - (0.4 * iceAffinity);
+
+            for (let i = 0; i < molecules.length; i++) {
+                let m = molecules[i];
+
+                if (isGas) {
+                    m.vx += (Math.random() - 0.5) * 2;
+                    m.vy += (Math.random() - 0.5) * 2;
+                    if (m.x < m.radius || m.x > width - m.radius) m.vx *= -1;
+                    if (m.y < m.radius || m.y > height - m.radius) m.vy *= -1;
+                } else {
+                    let wobble = 0.5 + (Math.max(0, temp) / 80);
+                    if (iceAffinity > 0) wobble *= (1 - iceAffinity * 0.8); 
+                    m.vx += (Math.random() - 0.5) * wobble;
+                    m.vy += (Math.random() - 0.5) * wobble;
+
+                    if (iceAffinity > 0) {
+                        let pull = 0.04 * iceAffinity;
+                        m.vx += (m.targetX - m.x) * pull;
+                        m.vy += (m.targetY - m.y) * pull;
+                        m.angle += (0 - m.angle) * (0.05 * iceAffinity); 
+                    } else {
+                        m.angle += m.vx * 0.02; 
+                        
+                        m.vx += (cx - m.x) * 0.0002;
+                        m.vy += (cy - m.y) * 0.0002;
+
+                        let distToCenter = Math.sqrt((m.x - cx)**2 + (m.y - cy)**2);
+                        if (distToCenter > maxRadius) {
+                            let pull = (distToCenter - maxRadius) * 0.02;
+                            m.vx -= ((m.x - cx)/distToCenter) * pull;
+                            m.vy -= ((m.y - cy)/distToCenter) * pull;
+                        }
+                    }
+
+                    m.vx *= damping;
+                    m.vy *= damping;
+                }
+
+                let collisionDist = isGas ? 25 : 55; 
+
+                for (let j = i + 1; j < molecules.length; j++) {
+                    let m2 = molecules[j];
+                    let dx = m2.x - m.x;
+                    let dy = m2.y - m.y;
+                    let dist = Math.sqrt(dx*dx + dy*dy);
+
+                    if (dist < collisionDist && dist > 0.1) {
+                        let force = (collisionDist - dist) * 0.2;
+                        m.x -= (dx/dist) * force;
+                        m.y -= (dy/dist) * force;
+                        m2.x += (dx/dist) * force;
+                        m2.y += (dy/dist) * force;
+                    }
+                }
+
+                m.x += m.vx;
+                m.y += m.vy;
+            }
+        }
+
+        function drawBonds(temp) {
+            if (temp >= 100) return;
+
+            ctx.strokeStyle = '#334155'; 
+            ctx.lineWidth = 3.5; 
+            ctx.setLineDash([4, 6]); 
+
+            let maxBondDist = temp <= 0 ? 80 : 68;
+            let flickerProb = temp <= 0 ? 1.0 : Math.max(0.1, 0.95 - (temp/100));
+
+            ctx.beginPath();
+            for (let i = 0; i < molecules.length; i++) {
+                for (let j = i + 1; j < molecules.length; j++) {
+                    let m1 = molecules[i];
+                    let m2 = molecules[j];
+                    let dx = m2.x - m1.x;
+                    let dy = m2.y - m1.y;
+                    let distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance < maxBondDist) {
+                        if (Math.random() <= flickerProb) {
+                            ctx.moveTo(m1.x, m1.y);
+                            ctx.lineTo(m2.x, m2.y);
+                        }
+                    }
+                }
+            }
+            ctx.stroke();
+            ctx.setLineDash([]); 
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, width, height);
+            updatePhysics(currentTemp);
+            drawBonds(currentTemp);
+            molecules.forEach(m => m.draw(ctx));
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
